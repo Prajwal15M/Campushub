@@ -15,6 +15,17 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Safety Timeout: If Firebase takes > 8 seconds, force stop loading
+    const timer = setTimeout(() => {
+      setLoading(prev => {
+        if (prev) {
+          console.warn("Firebase initialization timed out. Proceeding to app...");
+          return false;
+        }
+        return prev;
+      });
+    }, 8000);
+
     // Check locally cached Passkey session first
     const savedToken = localStorage.getItem('coordinatorToken');
     if (savedToken) {
@@ -23,6 +34,7 @@ export function AuthProvider({ children }) {
         setCurrentUser(parsedNode); // Contains { uid: eventId, passkey: ... }
         setUserRole('coordinator');
         setLoading(false);
+        clearTimeout(timer);
         return; // Don't rely on Firebase HTTP auth if passkey auth is present
       } catch (e) {
         console.error("Invalid token", e);
@@ -37,6 +49,7 @@ export function AuthProvider({ children }) {
           if (user.email?.toLowerCase() === 'admin@campushub.com') {
             setUserRole('admin');
             setLoading(false);
+            clearTimeout(timer);
             return;
           }
 
@@ -59,9 +72,13 @@ export function AuthProvider({ children }) {
         }
       }
       setLoading(false);
+      clearTimeout(timer);
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+    };
   }, []);
 
   const value = {
